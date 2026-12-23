@@ -1,0 +1,60 @@
+name: ArabyBot transport
+
+on:
+  push:
+    branches: [test-arabybot]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      database:
+        image: mariadb:lts
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: '1'
+          MARIADB_DATABASE: librenms_phpunit_78hunjuybybh
+          MARIADB_USER: librenms
+          MARIADB_PASSWORD: librenms
+        ports: ['3306:3306']
+    env:
+      FILES: LibreNMS/Alert/Transport/Arabybot.php tests/Unit/Alert/Transports/ArabybotTest.php
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+      - run: |
+          composer install --prefer-dist --no-interaction --no-progress --no-scripts --no-autoloader
+          composer dump --strict-psr --strict-ambiguous --no-interaction --no-scripts
+      - run: vendor/bin/pint --test $FILES
+      - if: always()
+        run: vendor/bin/phpstan analyze --no-interaction --memory-limit=4G --level=6 -- $FILES
+      - if: always()
+        run: vendor/bin/phpstan analyze --no-interaction --memory-limit=4G --configuration=phpstan-deprecated.neon -- $FILES
+      - if: always()
+        run: vendor/bin/rector process --dry-run $FILES
+      - if: always()
+        run: |
+          cat > .env <<EOL
+          APP_KEY=base64:vHI+YHgkyCDad31iPEErGSNEOWO21wNzV+zyENKQv04=
+          APP_URL=http://127.0.0.1:8000
+          APP_ENV=testing
+          APP_DEBUG=true
+          LIBRENMS_USER=$(id -un)
+          DB_DRIVER=mysql
+          DB_HOST=127.0.0.1
+          DB_PORT=3306
+          DB_DATABASE=librenms_phpunit_78hunjuybybh
+          DB_USERNAME=librenms
+          DB_PASSWORD=librenms
+          DB_TEST_DRIVER=mysql
+          DB_TEST_HOST=127.0.0.1
+          DB_TEST_PORT=3306
+          DB_TEST_DATABASE=librenms_phpunit_78hunjuybybh
+          DB_TEST_USERNAME=librenms
+          DB_TEST_PASSWORD=librenms
+          EOL
+          vendor/bin/phpunit --colors=never tests/Unit/Alert
